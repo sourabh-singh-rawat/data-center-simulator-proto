@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Verdant Rack — Cozy Botanical Data Center Simulator</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="game-root" class="game-root">
+    <!-- Top HUD -->
+    <header class="top-hud" role="banner">
+      <div class="hud-brand">
+        <div class="brand-emblem" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="28" height="28">
+            <polygon points="16,3 28,9 16,15 4,9" fill="#548E91" />
+            <polygon points="4,9 16,15 16,28 4,22" fill="#252C32" />
+            <polygon points="16,15 28,9 28,22 16,28" fill="#1A2025" />
+            <rect x="7" y="13" width="6" height="2" fill="#78977A" />
+            <rect x="7" y="17" width="6" height="2" fill="#D9A65B" />
+            <path d="M18,7 C21,4 25,5 25,8 C22,9 19,9 18,7 Z" fill="#78977A" />
+            <path d="M16,9 C14,5 10,5 10,8 C12,10 15,10 16,9 Z" fill="#8EAD8F" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-title">VERDANT RACK</span>
+          <span class="brand-subtitle">Botanical Compute Sanctuary</span>
+        </div>
+      </div>
+
+      <div class="hud-metrics" aria-label="Facility Telemetry">
+        <div class="hud-pill" id="hud-money-pill" title="Available Funds">
+          <span class="hud-icon icon-coin" aria-hidden="true">
+            <svg viewBox="0 0 16 16" width="16" height="16">
+              <rect x="3" y="2" width="10" height="12" rx="2" fill="#D9A65B"/>
+              <rect x="5" y="4" width="6" height="8" fill="#B8833B"/>
+              <rect x="7" y="5" width="2" height="6" fill="#E6D9BD"/>
+            </svg>
+          </span>
+          <div class="hud-data">
+            <div class="hud-label-row">
+              <span class="hud-label">FUNDS</span>
+              <select id="currency-select" class="currency-select" title="Select Display Currency" aria-label="Display Currency"></select>
+            </div>
+            <span class="hud-value" id="hud-money">$12,500</span>
+          </div>
+        </div>
+
+        <button type="button" class="hud-pill hud-bank-btn" id="btn-bank-pill" title="View Bank Loan &amp; Interest Schedule (L)">
+          <span class="hud-icon" aria-hidden="true">
+            <svg viewBox="0 0 16 16" width="16" height="16">
+              <polygon points="8,1.5 14,5 2,5" fill="#D9A65B"/>
+              <rect x="3" y="6" width="2" height="6" fill="#E6D9BD"/>
+              <rect x="7" y="6" width="2" height="6" fill="#E6D9BD"/>
+              <rect x="11" y="6" width="2" height="6" fill="#E6D9BD"/>
+              <rect x="2" y="12.5" width="12" height="2" fill="#987354"/>
+            </svg>
+          </span>
+          <div class="hud-data">
+            <span class="hud-label" id="hud-loan-due">LOAN · DUE DAY 4</span>
+            <span class="hud-value expense" id="hud-loan">$12,500</span>
+          </div>
+        </button>
+
+        <div class="hud-pill" title="Projected Monthly Client Hosting Revenue">
+          <span class="hud-icon" aria-hidden="true">
+            <svg viewBox="0 0 16 16" width="16" height="16">
+              <rect x="2" y="10" width="3" height="4" fill="#78977A"/>
+              <rect x="6" y="7" width="3" height="7" fill="#78977A"/>
+              <rect x="10" y="3" width="4" height="11" fill="#95B597"/>
+            </svg>
+          </span>
+          <div class="hud-data">
+            <span class="hud-label">CLIENT REV</span>
+            <span class="hud-value positive" id="hud-revenue">+$0/mo</span>
+          </div>
+        </div>
+
+        <div class="hud-pill" title="Monthly Electricity Expense">
+          <span class="hud-icon" aria-hidden="true">
+            <svg viewBox="0 0 16 16" width="16" height="16">
+              <polygon points="9,1 3,9 8,9 6,15 13,7 8,7" fill="#D9A65B"/>
+            </svg>
+          </span>
+          <div class="hud-data">
+            <span class="hud-label">ELECTRICITY</span>
+            <span class="hud-value expense" id="hud-electricity">-$0/mo</span>
+          </div>
+        </div>
+
+        <div class="hud-pill hud-pill-wide" id="hud-power-pill" title="Total Power Consumption vs. Capacity">
+          <span class="hud-icon" aria-hidden="true">
+            <svg viewBox="0 0 16 16" width="16" height="16">
+              <rect x="3" y="4" width="10" height="9" fill="#548E91"/>
+              <rect x="5" y="2" width="2" height="2" fill="#E6D9BD"/>
+              <rect x="9" y="2" width="2" height="2" fill="#E6D9BD"/>
+              <rect x="5" y="6" width="6" height="5" fill="#252C32"/>
+              <rect x="6" y="7" width="4" height="3" fill="#78977A"/>
+            </svg>
+          </span>
+          <div class="hud-data">
+            <span class="hud-label">POWER LOAD</span>
+            <div class="hud-inline-bar">
+              <span class="hud-value" id="hud-power">0.0 / 0.0 kW</span>
+              <span class="mini-meter"><span class="mini-meter-fill" id="hud-power-bar"></span></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-pill" id="hud-temp-pill" title="Room Average Temperature (Peak Rack Temp in Thermal View)">
+          <span class="hud-icon" aria-hidden="true">
+            <svg viewBox="0 0 16 16" width="16" height="16">
+              <rect x="6" y="2" width="4" height="9" rx="2" fill="#E6D9BD"/>
+              <circle cx="8" cy="12" r="3" fill="#D9A65B"/>
+              <rect x="7" y="5" width="2" height="6" fill="#D9A65B"/>
+            </svg>
+          </span>
+          <div class="hud-data">
+            <span class="hud-label">ROOM TEMP</span>
+            <span class="hud-value" id="hud-temp">22.0°C</span>
+          </div>
+        </div>
+
+        <div class="hud-pill hud-pill-harmony" id="hud-harmony-pill" title="Sanctuary Harmony: Balances Greenery, Quiet Zones &amp; Thermal Calm">
+          <span class="hud-icon" aria-hidden="true">
+            <svg viewBox="0 0 16 16" width="16" height="16">
+              <path d="M8,2 C12,3 14,7 12,11 C10,13 6,13 4,11 C2,7 4,3 8,2 Z" fill="#78977A"/>
+              <path d="M8,4 L8,13 M8,7 L11,5 M8,9 L5,7" stroke="#E6D9BD" stroke-width="1.2" stroke-linecap="round"/>
+            </svg>
+          </span>
+          <div class="hud-data">
+            <span class="hud-label">HARMONY</span>
+            <div class="hud-inline-bar">
+              <span class="hud-value positive" id="hud-harmony">82/100</span>
+              <span class="mini-meter"><span class="mini-meter-fill" id="hud-harmony-bar"></span></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-pill hud-pill-rating" id="hud-rating-pill" title="Operator Rating (0.0–5.0★). Drop to 1.0★ or lower and clients blacklist your sanctuary!">
+          <span class="hud-icon" aria-hidden="true">
+            <svg viewBox="0 0 16 16" width="16" height="16">
+              <polygon points="8,1.5 10.1,5.7 14.7,6.3 11.3,9.5 12.2,14.1 8,11.9 3.8,14.1 4.7,9.5 1.3,6.3 5.9,5.7" fill="#D9A65B" stroke="#E6D9BD" stroke-width="0.9"/>
+            </svg>
+          </span>
+          <div class="hud-data">
+            <span class="hud-label" id="hud-rating-label">RATING · TRUSTED</span>
+            <span class="hud-value" id="hud-rating">3.5 ★</span>
+          </div>
+        </div>
+
+        <button type="button" class="hud-pill hud-contracts-btn" id="btn-contracts" title="Open / Close Client Contracts (C)">
+          <span class="hud-icon" aria-hidden="true">
+            <svg viewBox="0 0 16 16" width="16" height="16">
+              <rect x="3" y="2" width="10" height="12" rx="1.5" fill="#252C32" stroke="#D9A65B" stroke-width="1.3"/>
+              <line x1="5" y1="6" x2="11" y2="6" stroke="#E6D9BD" stroke-width="1.3"/>
+              <line x1="5" y1="9" x2="10" y2="9" stroke="#78977A" stroke-width="1.3"/>
+              <line x1="5" y1="11.5" x2="8.5" y2="11.5" stroke="#548E91" stroke-width="1.3"/>
+            </svg>
+          </span>
+          <div class="hud-data">
+            <span class="hud-label">CLIENTS</span>
+            <span class="hud-value" id="hud-contracts-count">2 / 3 Active</span>
+          </div>
+        </button>
+
+        <div class="hud-pill hud-day-pill" id="hud-time-pill" title="Current Season, Outdoor Temp &amp; Day/Night Cycle">
+          <span class="hud-icon" id="hud-time-icon" aria-hidden="true">
+            <svg viewBox="0 0 16 16" width="16" height="16">
+              <circle cx="8" cy="8" r="4" fill="#D9A65B"/>
+              <rect x="7" y="1" width="2" height="2" fill="#E6D9BD"/>
+              <rect x="7" y="13" width="2" height="2" fill="#E6D9BD"/>
+              <rect x="1" y="7" width="2" height="2" fill="#E6D9BD"/>
+              <rect x="13" y="7" width="2" height="2" fill="#E6D9BD"/>
+            </svg>
+          </span>
+          <div class="hud-data">
+            <span class="hud-label" id="hud-season-outdoor">SPRING · 19.5°C OUT</span>
+            <span class="hud-value" id="hud-day">Day 1 · 09:00</span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Playfield + Floating Side Panels -->
+    <div class="workspace">
+      <!-- Collapsible Left Build Menu -->
+      <aside id="build-menu" class="side-panel build-menu" aria-label="Construction Menu">
+        <div class="panel-header">
+          <div class="panel-title-wrap">
+            <span class="panel-dot"></span>
+            <h2 class="panel-title">CONSTRUCTION</h2>
+          </div>
+          <button id="btn-collapse-build" class="icon-btn" title="Collapse Build Menu (B)" aria-label="Toggle Construction Menu">
+            <svg viewBox="0 0 16 16" width="14" height="14">
+              <polygon points="10,3 5,8 10,13" fill="currentColor"/>
+            </svg>
+          </button>
+        </div>
+
+        <nav class="build-tabs" id="build-tabs" role="tablist" aria-label="Equipment Categories"></nav>
+
+        <div class="build-list" id="build-list" role="tabpanel"></div>
+      </aside>
+
+      <!-- Collapsed Build Menu Tab -->
+      <button id="btn-expand-build" class="collapsed-tab hidden" title="Open Construction Menu (B)">
+        <svg viewBox="0 0 16 16" width="14" height="14">
+          <polygon points="6,3 11,8 6,13" fill="currentColor"/>
+        </svg>
+        <span>BUILD</span>
+      </button>
+
+      <!-- Main Isometric World Viewport (~70%+ screen) -->
+      <main class="iso-viewport" id="iso-viewport" aria-label="Isometric Data Center Room">
+        <div class="ambient-vignette" aria-hidden="true"></div>
+
+        <!-- Contextual Mode Banner -->
+        <div id="mode-banner" class="mode-banner">
+          <span class="mode-badge" id="mode-badge">SELECT</span>
+          <span class="mode-hint" id="mode-hint">Click equipment to inspect · Drag to pan · Scroll to zoom</span>
+        </div>
+
+        <!-- Quick Viewport Overlay Pills -->
+        <div class="viewport-overlay-pills">
+          <button id="btn-power-pill" class="heatmap-toggle-pill" title="Toggle Power Grid Overlay (P)">
+            <span class="power-swatch" aria-hidden="true"></span>
+            <span>Power Grid</span>
+            <kbd>P</kbd>
+          </button>
+          <button id="btn-heatmap-pill" class="heatmap-toggle-pill" title="Toggle Full-Room Thermal Heatmap (T)">
+            <span class="heatmap-swatch" aria-hidden="true"></span>
+            <span>Room Heatmap</span>
+            <kbd>T</kbd>
+          </button>
+          <button id="btn-ledger-pill" class="heatmap-toggle-pill" title="Open / Close Money Transaction Log (M)">
+            <span class="ledger-swatch" aria-hidden="true"></span>
+            <span>Ledger</span>
+            <kbd>M</kbd>
+          </button>
+        </div>
+
+        <!-- Power Grid Legend (Visible in Power Overlay / Wire Mode) -->
+        <div id="power-legend" class="power-legend hidden" aria-label="Power Grid Legend">
+          <div class="legend-head">
+            <span>POWER CIRCUITS</span>
+            <span id="power-legend-summary" class="legend-range">1 Circuit</span>
+          </div>
+          <div class="power-legend-rows">
+            <span><i class="dot safe"></i>Powered</span>
+            <span><i class="dot off"></i>No Source</span>
+            <span><i class="dot over"></i>Overload</span>
+          </div>
+          <div class="legend-ticks">
+            <span>Copper 6kW · Heavy 18kW · Right-click to snip</span>
+          </div>
+        </div>
+
+        <!-- Thermal Heatmap Legend (Visible when Heatmap active) -->
+        <div id="heatmap-legend" class="heatmap-legend hidden" aria-label="Room Thermal Legend">
+          <div class="legend-head">
+            <span>ZONE HEATMAP</span>
+            <span id="legend-range" class="legend-range">18° – 25°C</span>
+          </div>
+          <div class="legend-bar" aria-hidden="true"></div>
+          <div class="legend-ticks">
+            <span>Cool 18°</span>
+            <span>Calm 22°</span>
+            <span>Warm 25°</span>
+            <span>Hot 28°+</span>
+          </div>
+        </div>
+
+        <!-- Room Comfort / Status Chip -->
+        <div class="sanctuary-status" id="sanctuary-status">
+          <span class="status-leaf" aria-hidden="true"></span>
+          <span id="sanctuary-status-text">Atmosphere: Cozy &amp; Optimal</span>
+        </div>
+
+        <!-- Toast Notifications -->
+        <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+        <!-- Interactive 2:1 Isometric SVG World -->
+        <svg id="iso-world" class="iso-world" viewBox="-560 -185 1120 700" preserveAspectRatio="xMidYMid meet">
+          <defs>
+            <!-- Warm Ambient Sunlight & Lamp Glows -->
+            <radialGradient id="glow-amber" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#D9A65B" stop-opacity="0.34" />
+              <stop offset="55%" stop-color="#D9A65B" stop-opacity="0.11" />
+              <stop offset="100%" stop-color="#D9A65B" stop-opacity="0" />
+            </radialGradient>
+            <radialGradient id="glow-window" cx="50%" cy="45%" r="55%">
+              <stop offset="0%" stop-color="#E6D9BD" stop-opacity="0.22" />
+              <stop offset="65%" stop-color="#D9A65B" stop-opacity="0.08" />
+              <stop offset="100%" stop-color="#E6D9BD" stop-opacity="0" />
+            </radialGradient>
+            <radialGradient id="glow-teal" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#548E91" stop-opacity="0.24" />
+              <stop offset="100%" stop-color="#548E91" stop-opacity="0" />
+            </radialGradient>
+            <linearGradient id="sunbeam-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#E6D9BD" stop-opacity="0.16" />
+              <stop offset="100%" stop-color="#D9A65B" stop-opacity="0.0" />
+            </linearGradient>
+            <linearGradient id="airflow-grad" x1="0%" y1="0%" x2="100%" y2="50%">
+              <stop offset="0%" stop-color="#548E91" stop-opacity="0.55" />
+              <stop offset="100%" stop-color="#78977A" stop-opacity="0" />
+            </linearGradient>
+            <filter id="soft-shadow" x="-30%" y="-30%" width="160%" height="160%">
+              <feDropShadow dx="0" dy="4" stdDeviation="3" flood-color="#14191D" flood-opacity="0.45" />
+            </filter>
+          </defs>
+
+          <g id="world-camera">
+            <g id="layer-backdrop"></g>
+            <g id="layer-walls"></g>
+            <g id="layer-floor"></g>
+            <g id="layer-thermal"></g>
+            <g id="layer-cables"></g>
+            <g id="layer-grid-overlay"></g>
+            <g id="layer-entities"></g>
+            <g id="layer-ghost"></g>
+            <g id="layer-adjacency"></g>
+            <g id="layer-airflow"></g>
+            <g id="layer-lighting"></g>
+          </g>
+        </svg>
+      </main>
+
+      <!-- Right Equipment Inspector -->
+      <aside id="inspector-panel" class="side-panel inspector-panel hidden" aria-label="Equipment Inspector">
+        <div class="panel-header">
+          <div class="panel-title-wrap">
+            <span class="panel-dot teal"></span>
+            <h2 class="panel-title">INSPECTOR</h2>
+          </div>
+          <button id="btn-close-inspector" class="icon-btn" title="Deselect (Esc)" aria-label="Close Inspector">
+            <svg viewBox="0 0 16 16" width="14" height="14">
+              <path d="M4,4 L12,12 M12,4 L4,12" stroke="currentColor" stroke-width="2" stroke-linecap="square"/>
+            </svg>
+          </button>
+        </div>
+
+        <div id="inspector-content" class="inspector-content"></div>
+      </aside>
+
+      <!-- Right Client Contracts Panel -->
+      <aside id="contracts-panel" class="side-panel contracts-panel hidden" aria-label="Client Contracts">
+        <div class="panel-header">
+          <div class="panel-title-wrap">
+            <span class="panel-dot amber"></span>
+            <h2 class="panel-title">CLIENT CONTRACTS</h2>
+          </div>
+          <button id="btn-close-contracts" class="icon-btn" title="Close Contracts (Esc)" aria-label="Close Contracts">
+            <svg viewBox="0 0 16 16" width="14" height="14">
+              <path d="M4,4 L12,12 M12,4 L4,12" stroke="currentColor" stroke-width="2" stroke-linecap="square"/>
+            </svg>
+          </button>
+        </div>
+
+        <div id="contracts-content" class="contracts-content"></div>
+      </aside>
+
+      <!-- Right Bank Loan Panel -->
+      <aside id="bank-panel" class="side-panel bank-panel hidden" aria-label="Bank Loan">
+        <div class="panel-header">
+          <div class="panel-title-wrap">
+            <span class="panel-dot amber"></span>
+            <h2 class="panel-title">BANK LOAN</h2>
+          </div>
+          <button id="btn-close-bank" class="icon-btn" title="Close Bank Panel (Esc)" aria-label="Close Bank Panel">
+            <svg viewBox="0 0 16 16" width="14" height="14">
+              <path d="M4,4 L12,12 M12,4 L4,12" stroke="currentColor" stroke-width="2" stroke-linecap="square"/>
+            </svg>
+          </button>
+        </div>
+
+        <div id="bank-content" class="contracts-content"></div>
+      </aside>
+
+      <!-- Right Transaction Ledger Sidebar -->
+      <aside id="ledger-panel" class="side-panel ledger-panel hidden" aria-label="Transaction Ledger">
+        <div class="panel-header">
+          <div class="panel-title-wrap">
+            <span class="panel-dot"></span>
+            <h2 class="panel-title">TRANSACTION LEDGER</h2>
+          </div>
+          <button id="btn-close-ledger" class="icon-btn" title="Close Ledger (Esc)" aria-label="Close Transaction Ledger">
+            <svg viewBox="0 0 16 16" width="14" height="14">
+              <path d="M4,4 L12,12 M12,4 L4,12" stroke="currentColor" stroke-width="2" stroke-linecap="square"/>
+            </svg>
+          </button>
+        </div>
+
+        <div id="ledger-content" class="contracts-content"></div>
+      </aside>
+    </div>
+
+    <!-- Pre-Round Setup / Loadout Draft Modal (Zombies Aren't Real style) -->
+    <div id="setup-overlay" class="setup-overlay" role="dialog" aria-modal="true" aria-labelledby="setup-title">
+      <div class="setup-card">
+        <div class="setup-head">
+          <div>
+            <div class="setup-badge">PRE-ROUND SETUP · DAY 1</div>
+            <h2 id="setup-title" class="setup-title">Pick Your Initial Sanctuary Setup</h2>
+            <p class="setup-subtitle">Choose your opening bank loan &amp; starter equipment before starting the clock.</p>
+          </div>
+          <div class="setup-presets-wrap">
+            <span class="section-label">QUICK LOADOUTS</span>
+            <div id="setup-presets" class="setup-presets"></div>
+          </div>
+        </div>
+
+        <div class="setup-section">
+          <span class="section-label">1 · OPENING BANK LOAN</span>
+          <div id="setup-loans" class="setup-loans"></div>
+        </div>
+
+        <div class="setup-section setup-section-grow">
+          <div class="setup-section-head">
+            <span class="section-label">2 · DRAFT STARTING EQUIPMENT &amp; BOTANICALS</span>
+            <span class="setup-cap-note">Room starts with 1 built-in Utility Wall Socket (+8.0 kW)</span>
+          </div>
+          <div id="setup-grid" class="setup-grid"></div>
+        </div>
+
+        <div class="setup-footer">
+          <div id="setup-summary" class="setup-summary"></div>
+          <div class="setup-actions">
+            <button type="button" id="btn-setup-arrange" class="action-btn setup-arrange-btn">
+              <span>Place &amp; Arrange First</span>
+            </button>
+            <button type="button" id="btn-setup-start" class="action-btn primary setup-start-btn">
+              <span>Start Round ▶</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bank Foreclosure / Game Over Modal -->
+    <div id="gameover-overlay" class="gameover-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="gameover-title">
+      <div class="gameover-card">
+        <div id="gameover-badge" class="gameover-badge">BANK FORECLOSURE</div>
+        <h2 id="gameover-title" class="gameover-title">Loan Interest Defaulted</h2>
+        <p id="gameover-reason" class="gameover-reason">You could not cover the bank interest payment on time.</p>
+        <div id="gameover-stats" class="kv-grid"></div>
+        <button type="button" id="btn-restart-game" class="action-btn primary gameover-btn">
+          <span>Start Fresh Sanctuary</span>
+          <span>New Loan</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Bottom Toolbar -->
+    <footer class="bottom-toolbar" role="toolbar" aria-label="Simulation Controls">
+      <div class="toolbar-group">
+        <button class="tool-btn active" data-tool="select" id="tool-select" title="Select &amp; Inspect (1)">
+          <svg viewBox="0 0 16 16" width="16" height="16">
+            <polygon points="3,2 3,13 6,10 9,14 11,13 8,9 12,9" fill="currentColor"/>
+          </svg>
+          <span>Select</span>
+          <kbd>1</kbd>
+        </button>
+
+        <button class="tool-btn" data-tool="build" id="tool-build" title="Build Mode (2)">
+          <svg viewBox="0 0 16 16" width="16" height="16">
+            <rect x="2" y="7" width="12" height="7" fill="currentColor" opacity="0.85"/>
+            <polygon points="8,1 14,6 2,6" fill="currentColor"/>
+          </svg>
+          <span>Build</span>
+          <kbd>2</kbd>
+        </button>
+
+        <button class="tool-btn" data-tool="wire" id="tool-wire" title="Draw Power Wires (W)">
+          <svg viewBox="0 0 16 16" width="16" height="16">
+            <polygon points="9,1 3,9 8,9 6,15 13,7 8,7" fill="currentColor"/>
+          </svg>
+          <span>Wire</span>
+          <kbd>W</kbd>
+        </button>
+
+        <button class="tool-btn" id="tool-rotate" title="Rotate Selected or Preview 90° (R)">
+          <svg viewBox="0 0 16 16" width="16" height="16">
+            <path d="M8,3 A5,5 0 1,1 3.5,10" fill="none" stroke="currentColor" stroke-width="2"/>
+            <polygon points="8,0 12,3.5 8,6" fill="currentColor"/>
+          </svg>
+          <span>Rotate</span>
+          <kbd>R</kbd>
+        </button>
+
+        <button class="tool-btn danger" data-tool="demolish" id="tool-demolish" title="Demolish Equipment (X)">
+          <svg viewBox="0 0 16 16" width="16" height="16">
+            <rect x="3" y="4" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.8"/>
+            <rect x="2" y="2" width="12" height="2" fill="currentColor"/>
+            <line x1="6" y1="6" x2="6" y2="12" stroke="currentColor" stroke-width="1.5"/>
+            <line x1="10" y1="6" x2="10" y2="12" stroke="currentColor" stroke-width="1.5"/>
+          </svg>
+          <span>Demolish</span>
+          <kbd>X</kbd>
+        </button>
+      </div>
+
+      <div class="toolbar-divider"></div>
+
+      <div class="toolbar-group">
+        <button class="tool-btn setup-prep-btn" id="btn-reopen-setup" title="Re-open Pre-Round Loadout Picker">
+          <svg viewBox="0 0 16 16" width="16" height="16">
+            <rect x="2.5" y="2.5" width="4.5" height="4.5" fill="currentColor"/>
+            <rect x="9" y="2.5" width="4.5" height="4.5" fill="currentColor"/>
+            <rect x="2.5" y="9" width="4.5" height="4.5" fill="currentColor"/>
+            <rect x="9" y="9" width="4.5" height="4.5" fill="currentColor"/>
+          </svg>
+          <span>Loadout</span>
+        </button>
+
+        <button class="tool-btn start-round-btn" id="btn-start-round" title="Finish Setup &amp; Start Day 1 Round (Space)">
+          <svg viewBox="0 0 16 16" width="16" height="16">
+            <polygon points="4,2 14,8 4,14" fill="currentColor"/>
+          </svg>
+          <span>Start Round</span>
+        </button>
+
+        <button class="tool-btn sim-btn hidden" id="btn-play-pause" title="Pause / Resume Simulation (Space)">
+          <svg id="icon-pause" viewBox="0 0 16 16" width="16" height="16">
+            <rect x="3" y="3" width="3.5" height="10" fill="currentColor"/>
+            <rect x="9.5" y="3" width="3.5" height="10" fill="currentColor"/>
+          </svg>
+          <svg id="icon-play" class="hidden" viewBox="0 0 16 16" width="16" height="16">
+            <polygon points="4,2 13,8 4,14" fill="currentColor"/>
+          </svg>
+          <span id="label-play-pause">Pause</span>
+          <kbd>Space</kbd>
+        </button>
+
+        <div class="speed-pills" role="group" aria-label="Simulation Speed">
+          <button class="speed-btn active" data-speed="1">1×</button>
+          <button class="speed-btn" data-speed="2">2×</button>
+          <button class="speed-btn" data-speed="3">3×</button>
+        </div>
+      </div>
+
+      <div class="toolbar-divider"></div>
+
+      <div class="toolbar-group">
+        <button class="tool-btn toggle active" id="btn-toggle-airflow" title="Toggle Airflow Ribbons">
+          <svg viewBox="0 0 16 16" width="16" height="16">
+            <path d="M2,5 C5,3 8,7 13,5" fill="none" stroke="currentColor" stroke-width="1.8"/>
+            <path d="M3,9 C6,7 9,11 14,9" fill="none" stroke="currentColor" stroke-width="1.8"/>
+            <path d="M2,13 C5,11 8,14 12,12" fill="none" stroke="currentColor" stroke-width="1.8"/>
+          </svg>
+          <span>Airflow</span>
+        </button>
+
+        <button class="tool-btn toggle" id="btn-toggle-thermal" title="Toggle Zone Thermal Heatmap (T)">
+          <svg viewBox="0 0 16 16" width="16" height="16">
+            <rect x="6" y="2" width="4" height="8.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/>
+            <circle cx="8" cy="12" r="2.6" fill="currentColor"/>
+          </svg>
+          <span>Thermal</span>
+          <kbd>T</kbd>
+        </button>
+
+        <button class="tool-btn toggle" id="btn-toggle-grid" title="Show Floor Grid">
+          <svg viewBox="0 0 16 16" width="16" height="16">
+            <polygon points="8,2 14,6 8,10 2,6" fill="none" stroke="currentColor" stroke-width="1.5"/>
+            <polygon points="8,6 14,10 8,14 2,10" fill="none" stroke="currentColor" stroke-width="1.5"/>
+          </svg>
+          <span>Grid</span>
+        </button>
+
+        <button class="tool-btn" id="btn-recenter" title="Recenter Camera">
+          <svg viewBox="0 0 16 16" width="16" height="16">
+            <circle cx="8" cy="8" r="2.5" fill="currentColor"/>
+            <path d="M8,1 L8,4 M8,12 L8,15 M1,8 L4,8 M12,8 L15,8" stroke="currentColor" stroke-width="1.8"/>
+          </svg>
+          <span>Center</span>
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <script defer src="js/config.js"></script>
+  <script defer src="js/iso.js"></script>
+  <script defer src="js/simulation.js"></script>
+  <script defer src="js/renderer.js"></script>
+  <script defer src="js/ui.js"></script>
+  <script defer src="app.js"></script>
+</body>
+</html>
