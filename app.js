@@ -372,6 +372,31 @@
         this.toggleLedger();
       });
 
+      document.getElementById("hud-harmony-pill").addEventListener("click", (e) => {
+        e.stopPropagation();
+        this.toggleHarmony();
+      });
+
+      document.getElementById("sanctuary-status").addEventListener("click", (e) => {
+        e.stopPropagation();
+        this.toggleHarmony();
+      });
+
+      document.getElementById("btn-close-harmony").addEventListener("click", (e) => {
+        e.stopPropagation();
+        this.toggleHarmony(false);
+      });
+
+      document.getElementById("hud-power-pill").addEventListener("click", (e) => {
+        e.stopPropagation();
+        this.togglePowerPanel();
+      });
+
+      document.getElementById("btn-close-power").addEventListener("click", (e) => {
+        e.stopPropagation();
+        this.togglePowerPanel(false);
+      });
+
       document.getElementById("btn-restart-game").addEventListener("click", () => {
         BankSystem.resetSanctuary();
       });
@@ -398,12 +423,16 @@
       if (GameState.contractsOpen) {
         GameState.bankOpen = false;
         GameState.ledgerOpen = false;
+        GameState.harmonyOpen = false;
+        GameState.powerOpen = false;
       }
       UIManager.updateHUD();
       UIManager.renderInspector();
       UIManager.renderContractsPanel();
       UIManager.renderBankPanel();
       UIManager.renderLedgerPanel();
+      UIManager.renderHarmonyPanel();
+      UIManager.renderPowerPanel();
     },
 
     toggleBank(forceState) {
@@ -411,12 +440,16 @@
       if (GameState.bankOpen) {
         GameState.contractsOpen = false;
         GameState.ledgerOpen = false;
+        GameState.harmonyOpen = false;
+        GameState.powerOpen = false;
       }
       UIManager.updateHUD();
       UIManager.renderInspector();
       UIManager.renderContractsPanel();
       UIManager.renderBankPanel();
       UIManager.renderLedgerPanel();
+      UIManager.renderHarmonyPanel();
+      UIManager.renderPowerPanel();
     },
 
     toggleLedger(forceState) {
@@ -424,12 +457,50 @@
       if (GameState.ledgerOpen) {
         GameState.contractsOpen = false;
         GameState.bankOpen = false;
+        GameState.harmonyOpen = false;
+        GameState.powerOpen = false;
       }
       UIManager.updateHUD();
       UIManager.renderInspector();
       UIManager.renderContractsPanel();
       UIManager.renderBankPanel();
       UIManager.renderLedgerPanel();
+      UIManager.renderHarmonyPanel();
+      UIManager.renderPowerPanel();
+    },
+
+    toggleHarmony(forceState) {
+      GameState.harmonyOpen = typeof forceState === "boolean" ? forceState : !GameState.harmonyOpen;
+      if (GameState.harmonyOpen) {
+        GameState.contractsOpen = false;
+        GameState.bankOpen = false;
+        GameState.ledgerOpen = false;
+        GameState.powerOpen = false;
+      }
+      UIManager.updateHUD();
+      UIManager.renderInspector();
+      UIManager.renderContractsPanel();
+      UIManager.renderBankPanel();
+      UIManager.renderLedgerPanel();
+      UIManager.renderHarmonyPanel();
+      UIManager.renderPowerPanel();
+    },
+
+    togglePowerPanel(forceState) {
+      GameState.powerOpen = typeof forceState === "boolean" ? forceState : !GameState.powerOpen;
+      if (GameState.powerOpen) {
+        GameState.contractsOpen = false;
+        GameState.bankOpen = false;
+        GameState.ledgerOpen = false;
+        GameState.harmonyOpen = false;
+      }
+      UIManager.updateHUD();
+      UIManager.renderInspector();
+      UIManager.renderContractsPanel();
+      UIManager.renderBankPanel();
+      UIManager.renderLedgerPanel();
+      UIManager.renderHarmonyPanel();
+      UIManager.renderPowerPanel();
     },
 
     bindKeyboard() {
@@ -452,6 +523,10 @@
           this.toggleBank();
         } else if (key === "m") {
           this.toggleLedger();
+        } else if (key === "h") {
+          this.toggleHarmony();
+        } else if (key === "e") {
+          this.togglePowerPanel();
         } else if (key === " ") {
           e.preventDefault();
           if (GameState.roundPhase === "setup") {
@@ -471,6 +546,10 @@
             this.toggleBank(false);
           } else if (GameState.ledgerOpen) {
             this.toggleLedger(false);
+          } else if (GameState.harmonyOpen) {
+            this.toggleHarmony(false);
+          } else if (GameState.powerOpen) {
+            this.togglePowerPanel(false);
           } else if (GameState.tool !== "select") {
             this.setTool("select");
           } else if (GameState.selectedId) {
@@ -504,6 +583,8 @@
         UIManager.updateInspectorTelemetry();
         UIManager.updateContractsLive();
         if (GameState.ledgerOpen) UIManager.renderLedgerPanel();
+        if (GameState.harmonyOpen) UIManager.renderHarmonyPanel();
+        if (GameState.powerOpen) UIManager.renderPowerPanel();
         UIManager.updateBuildAffordability();
         if (GameState.showThermal) WorldRenderer.renderThermalOverlay();
         WorldRenderer.renderLighting();

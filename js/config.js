@@ -836,6 +836,20 @@ window.Verdant = window.Verdant || {};
     },
   };
 
+  const CIRCUIT_COLORS = [
+    "#5EA8AD", // 1: Teal
+    "#8EB87E", // 2: Sage Green
+    "#E0B462", // 3: Warm Gold
+    "#9B8FD1", // 4: Soft Lavender
+    "#DF8FA0", // 5: Dusty Rose
+    "#6EA6D8", // 6: Sky Blue
+    "#D99066", // 7: Peach Copper
+    "#B4B87A", // 8: Moss Olive
+  ];
+
+  const getCircuitColor = (circuitId) =>
+    CIRCUIT_COLORS[(Math.max(1, circuitId || 1) - 1) % CIRCUIT_COLORS.length];
+
   const isBotanicalType = (typeId) =>
     ["dec_monstera", "dec_fiddle", "dec_snake", "dec_terrarium", "cool_passive"].includes(typeId);
   const isComfortFurnType = (typeId) => ["furn_desk", "furn_bench", "furn_rug"].includes(typeId);
@@ -853,6 +867,8 @@ window.Verdant = window.Verdant || {};
   V.SETUP_CATALOG = SETUP_CATALOG;
   V.SETUP_PRESETS = SETUP_PRESETS;
   V.WIRE_TYPES = WIRE_TYPES;
+  V.CIRCUIT_COLORS = CIRCUIT_COLORS;
+  V.getCircuitColor = getCircuitColor;
   V.CONTRACT_CATALOG = CONTRACT_CATALOG;
   V.PLANT_TOPPER_TYPES = PLANT_TOPPER_TYPES;
   V.RACK_PLANT_COMBOS = RACK_PLANT_COMBOS;

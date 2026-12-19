@@ -122,6 +122,10 @@
 
     evaluateAll() {
       let totalHarmonyDelta = 0;
+      let floraBonus = 0;
+      let floraPairs = 0;
+      let noisePenalty = 0;
+      let noisePairs = 0;
       const seenPairs = new Set();
 
       for (const ent of GameState.entities) {
@@ -144,11 +148,24 @@
             if (!seenPairs.has(pairKey)) {
               seenPairs.add(pairKey);
               totalHarmonyDelta += lk.harmonyBonus;
+              if (lk.harmonyBonus > 0) {
+                floraBonus += lk.harmonyBonus;
+                floraPairs += 1;
+              } else {
+                noisePenalty += Math.abs(lk.harmonyBonus);
+                noisePairs += 1;
+              }
             }
           }
         }
       }
-      return totalHarmonyDelta;
+      return {
+        total: totalHarmonyDelta,
+        floraBonus,
+        floraPairs,
+        noisePenalty,
+        noisePairs,
+      };
     },
   };
 
@@ -174,6 +191,10 @@
     ),
     harmony: 82,
     harmonyLabel: "Harmonious Sanctuary",
+    harmonyBreakdown: null,
+    harmonyOpen: false,
+    powerBreakdown: null,
+    powerOpen: false,
     monthlyRevenue: 0,
     monthlyElectricity: 0,
     totalPowerDraw: 0,
@@ -647,6 +668,8 @@
       GameState.contractsOpen = false;
       GameState.bankOpen = false;
       GameState.ledgerOpen = false;
+      GameState.harmonyOpen = false;
+      GameState.powerOpen = false;
       GameState.selectedId = null;
       GameState.tool = "select";
       GameState.loanPrincipal = stdLoan.principal;
@@ -913,6 +936,7 @@
       const cGrid = Array.from({ length: N }, () => Array(N).fill(-1));
       const circuits = [];
       let wireHarmonyPenalty = 0;
+      let heavyWireExposedCount = 0;
 
       // Map entities by coordinate for fast lookup
       const entByTile = new Map();
@@ -933,6 +957,7 @@
           if (!wType) continue;
           if (wType === "heavy" && !(gx >= 4 && gy <= 5)) {
             wireHarmonyPenalty += WIRE_TYPES.heavy.harmonyPenalty;
+            heavyWireExposedCount += 1;
           }
           if (cGrid[gx][gy] !== -1) continue;
 
@@ -1038,6 +1063,7 @@
 
       GameState.circuitGrid = cGrid;
       GameState.circuits = circuits;
+      GameState._heavyWireExposedCount = heavyWireExposedCount;
       return Math.round(wireHarmonyPenalty);
     },
 
@@ -1249,13 +1275,17 @@
       wearMult = Math.max(0.35, wearMult);
 
       // Evaluate grid adjacency bonuses/penalties before telemetry
-      const adjHarmonyDelta = AdjacencySystem.evaluateAll();
+      const adjStats = AdjacencySystem.evaluateAll();
+      const adjHarmonyDelta = adjStats.total;
 
       // Update per-entity telemetry & accumulate heat using per-circuit power + rack-plant combos
       let maintSum = 0;
       let maintCount = 0;
       let plantScore = 0;
+      let plantCount = 0;
       let cozyScore = 0;
+      let cozyCount = 0;
+      let topperComboCount = 0;
       const seenTypes = new Set();
       const timePhase = GameState.day * 24 + GameState.hour;
 
@@ -1267,7 +1297,10 @@
         const overloadWearMult = ent.powerIssue === "overload" ? 2.2 : 1.0;
         const combo = def.category === "servers" ? getRackPlantCombo(ent.typeId, ent.topPlant) : null;
         ent.combo = combo;
-        if (combo) topperHarmonySum += combo.harmonyBonus || 0;
+        if (combo) {
+          topperHarmonySum += combo.harmonyBonus || 0;
+          topperComboCount += 1;
+        }
 
         if (deltaHours > 0 && def.category === "servers" && ent.powered) {
           const comboWear = combo ? combo.wearMult : 1.0;
@@ -1284,9 +1317,11 @@
 
         if (isBotanicalType(ent.typeId)) {
           plantScore += seenTypes.has(ent.typeId) ? 3 : 5;
+          plantCount += 1;
           seenTypes.add(ent.typeId);
         } else if (isComfortFurnType(ent.typeId) || ent.typeId === "dec_lamp") {
           cozyScore += seenTypes.has(ent.typeId) ? 2 : 4;
+          cozyCount += 1;
           seenTypes.add(ent.typeId);
         }
 
@@ -1352,10 +1387,14 @@
         powerDraw > powerCap || overloadCount > 0 ? -12 - overloadCount * 4 : powerDraw / Math.max(1, powerCap) <= 0.85 ? 6 : 0;
       const maintHarmony = avgMaint >= 80 ? 6 : avgMaint >= 55 ? 0 : -10;
       const seasonHarmony = GameState.season ? GameState.season.harmonyBonus : 0;
+      const plantCapped = Math.min(22, plantScore);
+      const cozyCapped = Math.min(14, cozyScore);
+      const heavyWireCount = GameState._heavyWireExposedCount || 0;
+      const powerLoadRatio = powerDraw / Math.max(1, powerCap);
       const rawHarmony =
         24 +
-        Math.min(22, plantScore) +
-        Math.min(14, cozyScore) +
+        plantCapped +
+        cozyCapped +
         adjHarmonyDelta +
         topperHarmonySum +
         thermalHarmony +
@@ -1364,7 +1403,8 @@
         seasonHarmony -
         wireHarmonyPenalty;
       const playerBuiltCount = GameState.entities.filter((e) => !EQUIPMENT_CATALOG[e.typeId]?.fixed).length;
-      GameState.harmony = Math.max(0, Math.min(100, Math.round(rawHarmony)));
+      const clampedHarmony = Math.max(0, Math.min(100, Math.round(rawHarmony)));
+      GameState.harmony = clampedHarmony;
       GameState.harmonyLabel =
         playerBuiltCount === 0
           ? "Empty Sanctuary Loft"
@@ -1376,6 +1416,143 @@
           ? "Industrial Strain"
           : "Stressed Facility";
 
+      const seasonName = GameState.season ? GameState.season.name : "Spring";
+      const thermalDetail =
+        maxSrvTemp <= 25.5
+          ? `Peak server ${maxSrvTemp.toFixed(1)}°C (≤ 25.5°C calm)`
+          : maxSrvTemp <= 28
+          ? `Peak server ${maxSrvTemp.toFixed(1)}°C (25.6–28°C warm)`
+          : maxSrvTemp <= 31
+          ? `Peak server ${maxSrvTemp.toFixed(1)}°C (28.1–31°C hot)`
+          : `Peak server ${maxSrvTemp.toFixed(1)}°C (> 31°C critical)`;
+      const powerDetail =
+        powerDraw > powerCap || overloadCount > 0
+          ? overloadCount > 0
+            ? `${overloadCount} overloaded circuit${overloadCount > 1 ? "s" : ""}${powerDraw > powerCap ? " & over capacity" : ""}`
+            : `Draw ${powerDraw.toFixed(1)} kW exceeds ${powerCap.toFixed(1)} kW cap`
+          : powerLoadRatio <= 0.85
+          ? `Load ${Math.round(powerLoadRatio * 100)}% of capacity (≤ 85% buffer)`
+          : `Load ${Math.round(powerLoadRatio * 100)}% of capacity (86–100% tight)`;
+      const maintDetail =
+        maintCount === 0
+          ? "No active equipment yet (defaults to 100%)"
+          : `Avg health ${Math.round(avgMaint)}% across ${maintCount} unit${maintCount > 1 ? "s" : ""}`;
+
+      GameState.harmonyBreakdown = {
+        raw: Math.round(rawHarmony),
+        score: clampedHarmony,
+        label: GameState.harmonyLabel,
+        greenActive: clampedHarmony >= 75,
+        playerBuiltCount,
+        maxSrvTemp,
+        avgMaint,
+        maintCount,
+        overloadCount,
+        powerOverCap: powerDraw > powerCap,
+        powerLoadRatio,
+        plantScore,
+        plantCapped,
+        plantCount,
+        cozyScore,
+        cozyCapped,
+        cozyCount,
+        adjFloraPairs: adjStats.floraPairs,
+        adjFloraBonus: adjStats.floraBonus,
+        adjNoisePairs: adjStats.noisePairs,
+        adjNoisePenalty: adjStats.noisePenalty,
+        topperComboCount,
+        topperHarmonySum,
+        thermalHarmony,
+        powerHarmony,
+        maintHarmony,
+        seasonHarmony,
+        seasonName,
+        wireHarmonyPenalty,
+        heavyWireCount,
+        factors: [
+          {
+            id: "base",
+            label: "Baseline Sanctuary",
+            value: 24,
+            detail: "Starting score for every room",
+          },
+          {
+            id: "plants",
+            label: "Botanicals & Greenery",
+            value: plantCapped,
+            cap: plantScore >= 22 ? "MAX 22" : `${plantCapped}/22`,
+            detail: `${plantCount} placed · +5 first of each type, +3 dup`,
+          },
+          {
+            id: "cozy",
+            label: "Cozy Decor & Lamps",
+            value: cozyCapped,
+            cap: cozyScore >= 14 ? "MAX 14" : `${cozyCapped}/14`,
+            detail: `${cozyCount} placed (desk, bench, rug, lamp) · +4 first, +2 dup`,
+          },
+          {
+            id: "adj_flora",
+            label: "Server ↔ Flora Pairing",
+            value: adjStats.floraBonus,
+            detail:
+              adjStats.floraPairs > 0
+                ? `${adjStats.floraPairs} adjacent pair${adjStats.floraPairs > 1 ? "s" : ""} (+4 each)`
+                : "Put plants next to servers (+4 per pair)",
+          },
+          {
+            id: "toppers",
+            label: "Rack-Top Plant Combos",
+            value: topperHarmonySum,
+            detail:
+              topperComboCount > 0
+                ? `${topperComboCount} mounted combo${topperComboCount > 1 ? "s" : ""} (+3 to +8 each)`
+                : "Mount a plant on top of a rack (+3 to +8)",
+          },
+          {
+            id: "thermal",
+            label: "Thermal Calm",
+            value: thermalHarmony,
+            detail: thermalDetail,
+          },
+          {
+            id: "power",
+            label: "Power Grid Stability",
+            value: powerHarmony,
+            detail: powerDetail,
+          },
+          {
+            id: "maint",
+            label: "Equipment Health",
+            value: maintHarmony,
+            detail: maintDetail,
+          },
+          {
+            id: "season",
+            label: `Season (${seasonName})`,
+            value: seasonHarmony,
+            detail: "Spring +4 · Autumn +2 · Summer/Winter +0",
+          },
+          {
+            id: "adj_noise",
+            label: "Acoustic Noise Penalty",
+            value: -adjStats.noisePenalty,
+            detail:
+              adjStats.noisePairs > 0
+                ? `${adjStats.noisePairs} server↔desk/bench/rug pair${adjStats.noisePairs > 1 ? "s" : ""} (-6 each)`
+                : "No servers next to desks, benches, or rugs",
+          },
+          {
+            id: "wires",
+            label: "Exposed Heavy-Watt Wires",
+            value: -wireHarmonyPenalty,
+            detail:
+              heavyWireCount > 0
+                ? `${heavyWireCount} tile${heavyWireCount > 1 ? "s" : ""} outside back-right zone (−0.4 each)`
+                : "Keep heavy conduit in back-right utility zone",
+          },
+        ],
+      };
+
       GameState.totalPowerDraw = powerDraw;
       GameState.totalPowerCapacity = powerCap;
       GameState.totalHeat = heat;
@@ -1383,6 +1560,114 @@
       GameState.networkSynergy = synergy;
       GameState.maintenanceWearFactor = wearMult;
       GameState.monthlyElectricity = Math.round(powerDraw * CONFIG.ELECTRICITY_COST_PER_KW_MONTH);
+
+      // Build Power Load Breakdown (single source of truth for UI panel)
+      const consumers = [];
+      const producers = [];
+      let unpoweredConsumers = 0;
+      let unpoweredProducers = 0;
+      let serverDraw = 0;
+      let coolingDraw = 0;
+      let otherDraw = 0;
+      let comboSavingsKw = 0;
+
+      for (const ent of GameState.entities) {
+        const def = EQUIPMENT_CATALOG[ent.typeId];
+        if (!def) continue;
+
+        if (def.powerCapacity > 0) {
+          const lvlCapScale = 1 + (ent.level - 1) * 0.28;
+          const capKw = def.powerCapacity * lvlCapScale;
+          if (!ent.powered) unpoweredProducers += 1;
+          producers.push({
+            id: ent.id,
+            name: def.name,
+            level: ent.level,
+            baseCap: def.powerCapacity,
+            capKw: ent.powered ? capKw : 0,
+            potentialCapKw: capKw,
+            powered: ent.powered,
+            powerIssue: ent.powerIssue,
+            circuitId: ent.circuitId,
+            lvlPct: Math.round((lvlCapScale - 1) * 100),
+          });
+        }
+
+        if (def.powerDraw > 0) {
+          const lvlPowerScale = 1 + (ent.level - 1) * 0.22;
+          const isServer = def.category === "servers";
+          const loadFactor = isServer ? 0.72 + 0.45 * (ent.cpuUtil / 100) : 1.0;
+          const comboMult = ent.combo ? ent.combo.powerMult : 1.0;
+          const circuitRatio = ent.circuit ? ent.circuit.deficitRatio : 0;
+          const draw = ent.powerDraw || 0;
+          if (!ent.powered) {
+            unpoweredConsumers += 1;
+          } else {
+            if (isServer) serverDraw += draw;
+            else if (def.category === "cooling") coolingDraw += draw;
+            else otherDraw += draw;
+            if (comboMult < 1) {
+              const noComboDraw = def.powerDraw * lvlPowerScale * loadFactor * circuitRatio;
+              comboSavingsKw += Math.max(0, noComboDraw - draw);
+            }
+          }
+          consumers.push({
+            id: ent.id,
+            name: def.name,
+            category: def.category,
+            level: ent.level,
+            baseDraw: def.powerDraw,
+            drawKw: draw,
+            powered: ent.powered,
+            powerIssue: ent.powerIssue,
+            circuitId: ent.circuitId,
+            cpuUtil: isServer ? Math.round(ent.cpuUtil) : null,
+            loadFactor: isServer ? loadFactor : 1,
+            lvlPct: Math.round((lvlPowerScale - 1) * 100),
+            comboName: ent.combo ? ent.combo.name : null,
+            comboPct: comboMult !== 1 ? Math.round((comboMult - 1) * 100) : 0,
+            brownoutPct: ent.powered && circuitRatio < 0.999 ? Math.round(circuitRatio * 100) : null,
+          });
+        }
+      }
+
+      consumers.sort((a, b) => (b.powered - a.powered) || (b.drawKw - a.drawKw));
+      producers.sort((a, b) => (b.powered - a.powered) || (b.potentialCapKw - a.potentialCapKw));
+
+      const circuitsSummary = GameState.circuits.map((c) => ({
+        id: c.id,
+        status: c.status,
+        hasCopper: c.hasCopper,
+        wireLimit: c.wireLimit,
+        capacity: c.capacity,
+        load: c.load,
+        deficitRatio: c.deficitRatio,
+        tileCount: c.tiles.length,
+        consumerCount: c.consumers.length,
+        producerCount: c.producers.length,
+      }));
+
+      GameState.powerBreakdown = {
+        totalDraw: powerDraw,
+        totalCap: powerCap,
+        headroom: powerCap - powerDraw,
+        loadPct: powerCap > 0 ? Math.round((powerDraw / powerCap) * 100) : powerDraw > 0 ? 999 : 0,
+        monthlyElectricity: GameState.monthlyElectricity,
+        ratePerKwMonth: CONFIG.ELECTRICITY_COST_PER_KW_MONTH,
+        serverDraw,
+        coolingDraw,
+        otherDraw,
+        comboSavingsKw,
+        unpoweredConsumers,
+        unpoweredProducers,
+        overloadCount,
+        brownoutCount: circuitsSummary.filter((c) => c.status === "brownout").length,
+        noSourceCount: circuitsSummary.filter((c) => c.status === "no_source").length,
+        consumers,
+        producers,
+        circuits: circuitsSummary,
+        harmonyImpact: powerHarmony,
+      };
 
       // Electricity cost drains continuously; client revenue is paid by ContractSystem!
       if (deltaHours > 0) {
@@ -1464,6 +1749,8 @@
         rack.topPlant = typeId;
         GameState.selectedId = rack.id;
         GameState.contractsOpen = false;
+        GameState.harmonyOpen = false;
+        GameState.powerOpen = false;
         const combo = getRackPlantCombo(rack.typeId, typeId);
         SimulationEngine.recomputeMetrics(0);
         V.WorldRenderer.renderEntities();
@@ -1493,6 +1780,8 @@
       GameState.selectedId = entity.id;
       GameState.contractsOpen = false;
       GameState.bankOpen = false;
+      GameState.harmonyOpen = false;
+      GameState.powerOpen = false;
       SimulationEngine.recomputeMetrics(0);
       V.WorldRenderer.renderEntities();
       V.WorldRenderer.renderCables();

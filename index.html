@@ -88,7 +88,7 @@
           </div>
         </div>
 
-        <div class="hud-pill hud-pill-wide" id="hud-power-pill" title="Total Power Consumption vs. Capacity">
+        <button type="button" class="hud-pill hud-pill-wide hud-power-btn" id="hud-power-pill" title="Total Power Consumption vs. Capacity — Click or press E for full breakdown" aria-label="Open Power Load Breakdown">
           <span class="hud-icon" aria-hidden="true">
             <svg viewBox="0 0 16 16" width="16" height="16">
               <rect x="3" y="4" width="10" height="9" fill="#548E91"/>
@@ -99,13 +99,13 @@
             </svg>
           </span>
           <div class="hud-data">
-            <span class="hud-label">POWER LOAD</span>
+            <span class="hud-label">POWER LOAD · E</span>
             <div class="hud-inline-bar">
               <span class="hud-value" id="hud-power">0.0 / 0.0 kW</span>
               <span class="mini-meter"><span class="mini-meter-fill" id="hud-power-bar"></span></span>
             </div>
           </div>
-        </div>
+        </button>
 
         <div class="hud-pill" id="hud-temp-pill" title="Room Average Temperature (Peak Rack Temp in Thermal View)">
           <span class="hud-icon" aria-hidden="true">
@@ -121,7 +121,7 @@
           </div>
         </div>
 
-        <div class="hud-pill hud-pill-harmony" id="hud-harmony-pill" title="Sanctuary Harmony: Balances Greenery, Quiet Zones &amp; Thermal Calm">
+        <button type="button" class="hud-pill hud-pill-harmony hud-harmony-btn" id="hud-harmony-pill" title="Sanctuary Harmony — Click or press H to see everything impacting it" aria-label="Open Harmony Breakdown">
           <span class="hud-icon" aria-hidden="true">
             <svg viewBox="0 0 16 16" width="16" height="16">
               <path d="M8,2 C12,3 14,7 12,11 C10,13 6,13 4,11 C2,7 4,3 8,2 Z" fill="#78977A"/>
@@ -129,13 +129,13 @@
             </svg>
           </span>
           <div class="hud-data">
-            <span class="hud-label">HARMONY</span>
+            <span class="hud-label">HARMONY · H</span>
             <div class="hud-inline-bar">
               <span class="hud-value positive" id="hud-harmony">82/100</span>
               <span class="mini-meter"><span class="mini-meter-fill" id="hud-harmony-bar"></span></span>
             </div>
           </div>
-        </div>
+        </button>
 
         <div class="hud-pill hud-pill-rating" id="hud-rating-pill" title="Operator Rating (0.0–5.0★). Drop to 1.0★ or lower and clients blacklist your sanctuary!">
           <span class="hud-icon" aria-hidden="true">
@@ -247,12 +247,13 @@
             <span id="power-legend-summary" class="legend-range">1 Circuit</span>
           </div>
           <div class="power-legend-rows">
-            <span><i class="dot safe"></i>Powered</span>
+            <span><i class="dot brown"></i>Brownout</span>
             <span><i class="dot off"></i>No Source</span>
             <span><i class="dot over"></i>Overload</span>
           </div>
+          <div id="power-legend-circuits" class="power-legend-circuits"></div>
           <div class="legend-ticks">
-            <span>Copper 6kW · Heavy 18kW · Right-click to snip</span>
+            <span>Each circuit has its own color · Copper 6kW · Heavy 18kW</span>
           </div>
         </div>
 
@@ -272,10 +273,10 @@
         </div>
 
         <!-- Room Comfort / Status Chip -->
-        <div class="sanctuary-status" id="sanctuary-status">
+        <button type="button" class="sanctuary-status" id="sanctuary-status" title="Click to view Harmony Breakdown (H)">
           <span class="status-leaf" aria-hidden="true"></span>
           <span id="sanctuary-status-text">Atmosphere: Cozy &amp; Optimal</span>
-        </div>
+        </button>
 
         <!-- Toast Notifications -->
         <div id="toast-container" class="toast-container" aria-live="polite"></div>
@@ -393,6 +394,40 @@
         </div>
 
         <div id="ledger-content" class="contracts-content"></div>
+      </aside>
+
+      <!-- Right Harmony Breakdown Sidebar -->
+      <aside id="harmony-panel" class="side-panel harmony-panel hidden" aria-label="Harmony Breakdown">
+        <div class="panel-header">
+          <div class="panel-title-wrap">
+            <span class="panel-dot"></span>
+            <h2 class="panel-title">HARMONY BREAKDOWN</h2>
+          </div>
+          <button id="btn-close-harmony" class="icon-btn" title="Close Harmony Breakdown (Esc)" aria-label="Close Harmony Breakdown">
+            <svg viewBox="0 0 16 16" width="14" height="14">
+              <path d="M4,4 L12,12 M12,4 L4,12" stroke="currentColor" stroke-width="2" stroke-linecap="square"/>
+            </svg>
+          </button>
+        </div>
+
+        <div id="harmony-content" class="contracts-content"></div>
+      </aside>
+
+      <!-- Right Power Load Breakdown Sidebar -->
+      <aside id="power-panel" class="side-panel power-panel hidden" aria-label="Power Load Breakdown">
+        <div class="panel-header">
+          <div class="panel-title-wrap">
+            <span class="panel-dot teal"></span>
+            <h2 class="panel-title">POWER LOAD BREAKDOWN</h2>
+          </div>
+          <button id="btn-close-power" class="icon-btn" title="Close Power Load Breakdown (Esc)" aria-label="Close Power Load Breakdown">
+            <svg viewBox="0 0 16 16" width="14" height="14">
+              <path d="M4,4 L12,12 M12,4 L4,12" stroke="currentColor" stroke-width="2" stroke-linecap="square"/>
+            </svg>
+          </button>
+        </div>
+
+        <div id="power-content" class="contracts-content"></div>
       </aside>
     </div>
 

@@ -16,6 +16,9 @@
     PLANT_TOPPER_TYPES,
     getRackPlantCombo,
     formatMoney,
+    getCircuitColor,
+    isBotanicalType,
+    isComfortFurnType,
     el,
     SpriteRenderer,
     GameState,
@@ -96,11 +99,16 @@
         btnLedgerPill: document.getElementById("btn-ledger-pill"),
         ledgerPanel: document.getElementById("ledger-panel"),
         ledgerContent: document.getElementById("ledger-content"),
+        harmonyPanel: document.getElementById("harmony-panel"),
+        harmonyContent: document.getElementById("harmony-content"),
+        powerPanel: document.getElementById("power-panel"),
+        powerContent: document.getElementById("power-content"),
         btnToggleThermal: document.getElementById("btn-toggle-thermal"),
         heatmapLegend: document.getElementById("heatmap-legend"),
         legendRange: document.getElementById("legend-range"),
         powerLegend: document.getElementById("power-legend"),
         powerLegendSummary: document.getElementById("power-legend-summary"),
+        powerLegendCircuits: document.getElementById("power-legend-circuits"),
       };
 
       this.initCurrencySelector();
@@ -147,6 +155,8 @@
       this.renderContractsPanel();
       this.renderBankPanel();
       this.renderLedgerPanel();
+      this.renderHarmonyPanel();
+      this.renderPowerPanel();
       this.renderSetupModal();
       this.renderGameOver();
       this.updateBuildAffordability();
@@ -164,6 +174,7 @@
         ? Math.min(100, (GameState.totalPowerDraw / GameState.totalPowerCapacity) * 100)
         : 100;
       this.els.powerBar.style.width = `${pct.toFixed(0)}%`;
+      this.els.powerPill.classList.toggle("active", GameState.powerOpen);
       this.els.powerPill.classList.remove("warn", "danger");
       if (GameState.totalPowerDraw > GameState.totalPowerCapacity) {
         this.els.powerPill.classList.add("danger");
@@ -196,6 +207,7 @@
       // Harmony HUD pill
       this.els.harmony.textContent = `${GameState.harmony}/100`;
       this.els.harmonyBar.style.width = `${GameState.harmony}%`;
+      this.els.harmonyPill.classList.toggle("active", GameState.harmonyOpen);
       this.els.harmonyPill.classList.remove("warn", "danger");
       this.els.harmony.classList.toggle("positive", GameState.harmony >= 75);
       if (GameState.harmony < 45) {
@@ -280,6 +292,26 @@
           const over = GameState.circuits.filter((c) => c.status === "overload").length;
           this.els.powerLegendSummary.textContent =
             over > 0 ? `${n} Circuit${n !== 1 ? "s" : ""} · ${over} Overload!` : `${n} Active Circuit${n !== 1 ? "s" : ""}`;
+        }
+        if (showPwrLegend && this.els.powerLegendCircuits) {
+          if (GameState.circuits.length === 0) {
+            this.els.powerLegendCircuits.innerHTML = `<span class="power-legend-empty">No wires laid yet — drag from ⚡ Socket</span>`;
+          } else {
+            this.els.powerLegendCircuits.innerHTML = GameState.circuits
+              .map((c) => {
+                const col =
+                  c.status === "overload"
+                    ? PALETTE.danger
+                    : c.status === "no_source"
+                    ? "#707982"
+                    : c.status === "brownout"
+                    ? PALETTE.amber
+                    : getCircuitColor(c.id);
+                const stateMark = c.status === "overload" ? "!" : c.status === "no_source" ? "×" : "";
+                return `<span class="legend-circuit-chip"><i class="circuit-dot" style="background:${col}"></i>#${c.id}${stateMark} ${c.load.toFixed(1)}/${c.wireLimit.toFixed(0)}kW</span>`;
+              })
+              .join("");
+          }
         }
       }
     },
@@ -417,6 +449,10 @@
         if (def.powerCapacity) chips.innerHTML += `<span class="stat-chip warm">+${def.powerCapacity} kW Cap</span>`;
         if (def.coolingCapacity) chips.innerHTML += `<span class="stat-chip cool">-${def.coolingCapacity} Heat</span>`;
         if (def.synergyBonus) chips.innerHTML += `<span class="stat-chip good">+${Math.round(def.synergyBonus * 100)}% Rev</span>`;
+        if (isBotanicalType(def.id)) chips.innerHTML += `<span class="stat-chip good">+Harmony · +4 Adj</span>`;
+        else if (isComfortFurnType(def.id)) chips.innerHTML += `<span class="stat-chip good">+Harmony</span><span class="stat-chip warm">Keep Away From Racks</span>`;
+        else if (def.id === "dec_lamp") chips.innerHTML += `<span class="stat-chip good">+Harmony</span>`;
+        else if (def.isWireTool && def.wireType === "heavy") chips.innerHTML += `<span class="stat-chip warm">−0.4 Harm/tile</span>`;
         if (def.powerDraw) chips.innerHTML += `<span class="stat-chip">${def.powerDraw} kW</span>`;
 
         meta.append(row, desc, chips);
@@ -458,7 +494,7 @@
 
     renderInspector() {
       const ent = GameState.selectedId ? PlacementSystem.getEntityById(GameState.selectedId) : null;
-      if (!ent || GameState.contractsOpen || GameState.bankOpen || GameState.ledgerOpen) {
+      if (!ent || GameState.contractsOpen || GameState.bankOpen || GameState.ledgerOpen || GameState.harmonyOpen || GameState.powerOpen) {
         this.els.inspectorPanel.classList.add("hidden");
         this.els.inspectorContent.innerHTML = "";
         return;
@@ -671,10 +707,19 @@
           detailText = `Generator Capacity: ${c.capacity.toFixed(1)} kW`;
         }
 
+        const circuitDotHtml = ent.circuitId
+          ? `<i class="circuit-dot" style="background:${
+              ent.powerIssue === "overload"
+                ? PALETTE.danger
+                : ent.powerIssue === "no_source"
+                ? "#707982"
+                : getCircuitColor(ent.circuitId)
+            }"></i>`
+          : "";
         pwrSec.innerHTML = `
           <span class="section-label">POWER CIRCUIT</span>
           <div class="adj-list">
-            <div class="adj-item ${statusClass}">${statusText}</div>
+            <div class="adj-item ${statusClass}"><span class="circuit-inline">${circuitDotHtml}${statusText}</span></div>
           </div>
           ${detailText ? `<div class="contract-status-txt">${detailText}</div>` : ""}
         `;
@@ -846,21 +891,24 @@
           card.className = `contract-card ${c.slaMet ? "active-sla" : "sla-breach"}`;
           card.dataset.contractId = c.instanceId;
 
-          const reqPills = this._buildReqPills(c);
+          const reqInfo = this._buildReqPills(c);
           const payShown = c.effectiveDailyPay ?? c.dailyPay;
           card.innerHTML = `
             <div class="contract-head">
               <div>
-                <span class="tier-badge ${c.tier || "studio"}">${c.tierLabel || "Studio"}</span>
+                <div class="contract-badge-row">
+                  <span class="tier-badge ${c.tier || "studio"}">${c.tierLabel || "Studio"}</span>
+                  <span class="sla-check-badge ${reqInfo.allMet ? "met" : "unmet"}" data-cfield="req-badge">${reqInfo.allMet ? `✓ ${reqInfo.met}/${reqInfo.total} Met` : `✕ ${reqInfo.total - reqInfo.met} Unmet`}</span>
+                </div>
                 <div class="contract-title">${c.title}</div>
                 <div class="contract-client">${c.client}</div>
               </div>
               <div class="contract-reward">${formatMoney(payShown, true)}/day<br/>${formatMoney(c.completionBonus, true)} end</div>
             </div>
-            <div class="contract-reqs">${reqPills}</div>
+            <div class="contract-reqs" data-cfield="reqs">${reqInfo.html}</div>
             <div class="metric-row">
               <div class="metric-head">
-                <span class="metric-name" data-cfield="status">${c.slaMet ? "Contract Progress" : `BREACHING: ${c.unmetReasons[0] || "Check SLA"}`}</span>
+                <span class="metric-name" data-cfield="status">${c.slaMet ? "✓ Meeting All Requirements" : `✕ BREACHING: ${c.unmetReasons[0] || "Check SLA"}`}</span>
                 <span class="metric-val" data-cfield="pct">${pct}%</span>
               </div>
               <div class="progress-track"><div class="progress-fill ${c.slaMet ? "" : "amber"}" data-cfield="bar" style="width:${pct}%"></div></div>
@@ -897,22 +945,27 @@
 
       GameState.availableContracts.forEach((c) => {
         const status = ContractSystem.checkReqs(c);
+        const reqInfo = this._buildReqPills(c);
         const card = document.createElement("div");
-        card.className = "contract-card";
+        card.className = `contract-card ${status.met ? "ready-to-sign" : ""}`;
+        card.dataset.availContractId = c.instanceId;
         card.innerHTML = `
           <div class="contract-head">
             <div>
-              <span class="tier-badge ${c.tier || "studio"}">${c.tierLabel || "Studio"}</span>
+              <div class="contract-badge-row">
+                <span class="tier-badge ${c.tier || "studio"}">${c.tierLabel || "Studio"}</span>
+                <span class="sla-check-badge ${reqInfo.allMet ? "met" : "unmet"}" data-cfield="req-badge">${reqInfo.allMet ? `✓ ${reqInfo.met}/${reqInfo.total} Met` : `${reqInfo.met}/${reqInfo.total} Met`}</span>
+              </div>
               <div class="contract-title">${c.title}</div>
               <div class="contract-client">${c.client} · ${c.durationDays}d</div>
             </div>
             <div class="contract-reward">${formatMoney(c.dailyPay, true)}/day<br/>${formatMoney(c.completionBonus, true)} end</div>
           </div>
-          <div class="contract-reqs">${this._buildReqPills(c)}</div>
+          <div class="contract-reqs" data-cfield="reqs">${reqInfo.html}</div>
         `;
         const foot = document.createElement("div");
         foot.className = "contract-foot";
-        foot.innerHTML = `<span class="contract-status-txt">${status.met ? "Ready to sign" : status.unmet[0]}</span>`;
+        foot.innerHTML = `<span class="contract-status-txt ${status.met ? "ready" : ""}" data-cfield="avail-status">${status.met ? "✓ Ready to sign" : `Missing: ${status.unmet[0]}`}</span>`;
         const btnSign = document.createElement("button");
         btnSign.type = "button";
         btnSign.className = "action-btn primary";
@@ -931,33 +984,48 @@
       const servers = GameState.entities.filter(
         (e) => EQUIPMENT_CATALOG[e.typeId].category === "servers" && e.powered
       );
+      const tensorCount = servers.filter((e) => e.typeId === "rack_ai").length;
+      const storageCount = servers.filter((e) => e.typeId === "rack_storage").length;
       const overloadCount = GameState.circuits.filter((x) => x.status === "overload").length;
       const pills = [];
+      let met = 0;
+      const addPill = (ok, label, tip) => {
+        if (ok) met += 1;
+        const icon = ok ? "✓" : "✕";
+        pills.push(
+          `<span class="req-pill ${ok ? "met" : "unmet"}" title="${tip}"><span class="req-tick" aria-hidden="true">${icon}</span>${label}</span>`
+        );
+      };
       if (r.minServers) {
         const ok = servers.length >= r.minServers;
-        pills.push(`<span class="req-pill ${ok ? "met" : "unmet"}">${r.minServers}+ Servers</span>`);
+        addPill(ok, `${servers.length}/${r.minServers} Servers`, `Powered servers: ${servers.length} / ${r.minServers} required`);
       }
       if (r.minTensor) {
-        const ok = servers.some((e) => e.typeId === "rack_ai");
-        pills.push(`<span class="req-pill ${ok ? "met" : "unmet"}">${r.minTensor}+ Tensor</span>`);
+        const ok = tensorCount >= r.minTensor;
+        addPill(ok, `${tensorCount}/${r.minTensor} Tensor`, `Powered Tensor racks: ${tensorCount} / ${r.minTensor} required`);
       }
       if (r.minStorage) {
-        const ok = servers.some((e) => e.typeId === "rack_storage");
-        pills.push(`<span class="req-pill ${ok ? "met" : "unmet"}">${r.minStorage}+ Storage</span>`);
+        const ok = storageCount >= r.minStorage;
+        addPill(ok, `${storageCount}/${r.minStorage} Storage`, `Powered Storage racks: ${storageCount} / ${r.minStorage} required`);
       }
       if (r.maxTemp) {
         const ok = GameState.maxServerTemp <= r.maxTemp;
-        pills.push(`<span class="req-pill ${ok ? "met" : "unmet"}">Peak ≤ ${r.maxTemp}°C</span>`);
+        addPill(ok, `Temp ≤ ${r.maxTemp}°C`, `Peak powered server temp: ${GameState.maxServerTemp.toFixed(1)}°C (max ${r.maxTemp}°C)`);
       }
       if (r.minHarmony) {
         const ok = GameState.harmony >= r.minHarmony;
-        pills.push(`<span class="req-pill ${ok ? "met" : "unmet"}">Harmony ≥ ${r.minHarmony}</span>`);
+        addPill(ok, `Harmony ${GameState.harmony}/${r.minHarmony}`, `Sanctuary Harmony: ${GameState.harmony} / ${r.minHarmony} required`);
       }
       if (r.noOverload) {
         const ok = overloadCount === 0;
-        pills.push(`<span class="req-pill ${ok ? "met" : "unmet"}">0 Overloads</span>`);
+        addPill(ok, ok ? "0 Overloads" : `${overloadCount} Overload${overloadCount > 1 ? "s" : ""}`, `Overloaded wire circuits: ${overloadCount} (must be 0)`);
       }
-      return pills.join("");
+      return {
+        html: pills.join(""),
+        met,
+        total: pills.length,
+        allMet: met === pills.length,
+      };
     },
 
     updateContractsLive() {
@@ -967,14 +1035,22 @@
         if (!card) return;
         const pct = Math.min(100, Math.round((c.progressDays / c.durationDays) * 100));
         const slaPct = Math.round(c.slaIntegrity ?? 100);
+        const reqInfo = this._buildReqPills(c);
         card.className = `contract-card ${c.slaMet ? "active-sla" : "sla-breach"}`;
+        const reqsEl = card.querySelector('[data-cfield="reqs"]');
+        const reqBadgeEl = card.querySelector('[data-cfield="req-badge"]');
         const statusEl = card.querySelector('[data-cfield="status"]');
         const pctEl = card.querySelector('[data-cfield="pct"]');
         const barEl = card.querySelector('[data-cfield="bar"]');
         const slaValEl = card.querySelector('[data-cfield="sla-val"]');
         const slaBarEl = card.querySelector('[data-cfield="sla-bar"]');
         const daysEl = card.querySelector('[data-cfield="days"]');
-        if (statusEl) statusEl.textContent = c.slaMet ? "Contract Progress" : `BREACHING: ${c.unmetReasons[0] || "Check SLA"}`;
+        if (reqsEl) reqsEl.innerHTML = reqInfo.html;
+        if (reqBadgeEl) {
+          reqBadgeEl.className = `sla-check-badge ${reqInfo.allMet ? "met" : "unmet"}`;
+          reqBadgeEl.textContent = reqInfo.allMet ? `✓ ${reqInfo.met}/${reqInfo.total} Met` : `✕ ${reqInfo.total - reqInfo.met} Unmet`;
+        }
+        if (statusEl) statusEl.textContent = c.slaMet ? "✓ Meeting All Requirements" : `✕ BREACHING: ${c.unmetReasons[0] || "Check SLA"}`;
         if (pctEl) pctEl.textContent = `${pct}%`;
         if (barEl) {
           barEl.style.width = `${pct}%`;
@@ -986,6 +1062,26 @@
           slaBarEl.className = `progress-fill ${slaPct < 45 ? "danger" : slaPct < 80 ? "amber" : "teal"}`;
         }
         if (daysEl) daysEl.textContent = `${c.progressDays.toFixed(1)} / ${c.durationDays} days`;
+      });
+
+      GameState.availableContracts.forEach((c) => {
+        const card = this.els.contractsContent.querySelector(`[data-avail-contract-id="${c.instanceId}"]`);
+        if (!card) return;
+        const status = ContractSystem.checkReqs(c);
+        const reqInfo = this._buildReqPills(c);
+        card.className = `contract-card ${status.met ? "ready-to-sign" : ""}`;
+        const reqsEl = card.querySelector('[data-cfield="reqs"]');
+        const reqBadgeEl = card.querySelector('[data-cfield="req-badge"]');
+        const availStatusEl = card.querySelector('[data-cfield="avail-status"]');
+        if (reqsEl) reqsEl.innerHTML = reqInfo.html;
+        if (reqBadgeEl) {
+          reqBadgeEl.className = `sla-check-badge ${reqInfo.allMet ? "met" : "unmet"}`;
+          reqBadgeEl.textContent = reqInfo.allMet ? `✓ ${reqInfo.met}/${reqInfo.total} Met` : `${reqInfo.met}/${reqInfo.total} Met`;
+        }
+        if (availStatusEl) {
+          availStatusEl.className = `contract-status-txt ${status.met ? "ready" : ""}`;
+          availStatusEl.textContent = status.met ? "✓ Ready to sign" : `Missing: ${status.unmet[0]}`;
+        }
       });
     },
 
@@ -1158,6 +1254,388 @@
         });
       }
       root.appendChild(list);
+    },
+
+    renderHarmonyPanel() {
+      if (!this.els.harmonyPanel || !this.els.harmonyContent) return;
+      if (!GameState.harmonyOpen) {
+        this.els.harmonyPanel.classList.add("hidden");
+        return;
+      }
+      this.els.harmonyPanel.classList.remove("hidden");
+      const root = this.els.harmonyContent;
+      root.innerHTML = "";
+
+      const b = GameState.harmonyBreakdown;
+      if (!b) return;
+
+      const scoreTone = b.score < 45 ? "danger" : b.score < 65 ? "warn" : b.score >= 75 ? "elite" : "";
+      const fillClass = b.score < 45 ? "danger" : b.score < 65 ? "amber" : "";
+      const clampedNote =
+        b.raw !== b.score
+          ? `Raw total ${b.raw} → clamped to ${b.score}/100`
+          : `Sum of all factors below = ${b.score}/100`;
+
+      // 1. Score Banner
+      const banner = document.createElement("div");
+      banner.className = `rating-banner ${scoreTone}`;
+      banner.innerHTML = `
+        <div class="rating-banner-top">
+          <span class="harmony-score-big">${b.score} / 100</span>
+          <span class="harmony-label-tag">${b.label}</span>
+        </div>
+        <div class="harmony-meter-wrap" title="Green Sanctuary Bonus activates at 75+">
+          <div class="progress-track">
+            <div class="progress-fill ${fillClass}" style="width:${b.score}%"></div>
+          </div>
+          <span class="harmony-threshold-tick" style="left:75%" aria-hidden="true"></span>
+          <span class="harmony-threshold-label" style="left:75%">75 Green</span>
+        </div>
+        <div class="contract-status-txt">${clampedNote}</div>
+      `;
+      root.appendChild(banner);
+
+      // 2. Why Harmony Matters
+      const benefits = document.createElement("div");
+      benefits.className = "inspector-section";
+      const activeMinHarm = GameState.activeContracts
+        .map((c) => c.reqs?.minHarmony || 0)
+        .filter((v) => v > 0);
+      const contractSummary =
+        activeMinHarm.length > 0
+          ? `Active client SLAs need ≥ ${Math.max(...activeMinHarm)} Harmony.`
+          : "Client contracts require 52–82 Harmony to avoid SLA breaches.";
+      benefits.innerHTML = `
+        <span class="section-label">WHY HARMONY MATTERS</span>
+        <div class="harmony-benefit-row ${b.greenActive ? "active" : ""}">
+          <span>Green Sanctuary (≥ 75)</span>
+          <span class="harmony-benefit-val">${b.greenActive ? "ACTIVE" : `Need +${75 - b.score}`}</span>
+        </div>
+        <div class="contract-status-txt">+12% client payout &amp; −20% equipment wear while Harmony is 75+. ${contractSummary}</div>
+        <div class="harmony-tier-line">80+ Harmonious · 62+ Balanced · 42+ Strain · &lt;42 Stressed</div>
+      `;
+      root.appendChild(benefits);
+
+      // 3. Exact Live Score Breakdown
+      const factorSec = document.createElement("div");
+      factorSec.className = "inspector-section";
+      factorSec.innerHTML = `<span class="section-label">WHAT IMPACTS HARMONY RIGHT NOW</span>`;
+      const list = document.createElement("div");
+      list.className = "harmony-factor-list";
+
+      b.factors.forEach((f) => {
+        const cls = f.value > 0 ? "pos" : f.value < 0 ? "neg" : "neutral";
+        const signed = f.value > 0 ? `+${f.value}` : f.value < 0 ? `−${Math.abs(f.value)}` : "0";
+        const row = document.createElement("div");
+        row.className = `harmony-factor-row ${cls}`;
+        row.innerHTML = `
+          <div class="harmony-factor-top">
+            <span class="harmony-factor-name">
+              ${f.label}
+              ${f.cap ? `<span class="harmony-cap-tag">${f.cap}</span>` : ""}
+            </span>
+            <span class="harmony-factor-val ${cls}">${signed}</span>
+          </div>
+          <div class="harmony-factor-detail">${f.detail}</div>
+        `;
+        list.appendChild(row);
+      });
+      factorSec.appendChild(list);
+      root.appendChild(factorSec);
+
+      // 4. Dynamic Tips to Raise Harmony
+      const tips = [];
+      if (b.adjNoisePairs > 0) {
+        tips.push(`Move desks, benches, or rugs at least 1 tile away from servers to recover +${b.adjNoisePenalty} Harmony.`);
+      }
+      if (b.overloadCount > 0 || b.powerOverCap) {
+        tips.push("Fix overloaded circuits or add power capacity to clear the power penalty and regain up to +6 buffer.");
+      }
+      if (b.thermalHarmony < 10) {
+        tips.push("Cool your hottest powered server to ≤ 25.5°C to earn the full +10 Thermal Calm bonus.");
+      }
+      if (b.wireHarmonyPenalty > 0) {
+        tips.push(`Route Heavy-Watt Conduit inside the back-right utility zone (or replace with Copper) to recover +${b.wireHarmonyPenalty} Harmony.`);
+      }
+      if (b.maintHarmony < 6 && b.maintCount > 0) {
+        tips.push("Service worn equipment to keep average health ≥ 80% for the +6 Equipment Health bonus.");
+      }
+      if (b.plantCapped < 22) {
+        tips.push(`Add plants or Moss Bio-Filters (+5 new type, +3 duplicate, ${22 - b.plantCapped} pts left before cap).`);
+      }
+      if (b.cozyCapped < 14) {
+        tips.push(`Add cozy decor or lamps away from servers (+4 new type, +2 duplicate, ${14 - b.cozyCapped} pts left before cap).`);
+      }
+      if (b.adjFloraPairs === 0 && b.playerBuiltCount > 0) {
+        tips.push("Place plants directly adjacent to server racks for +4 Harmony per pair (and bonus cooling).");
+      }
+      if (b.topperComboCount === 0 && b.playerBuiltCount > 0) {
+        tips.push("Mount a plant on top of a server rack in the Inspector for +3 to +8 Harmony combo bonuses.");
+      }
+
+      if (tips.length > 0) {
+        const tipSec = document.createElement("div");
+        tipSec.className = "inspector-section";
+        tipSec.innerHTML = `<span class="section-label">WAYS TO IMPROVE</span>`;
+        const tipList = document.createElement("div");
+        tipList.className = "harmony-tip-list";
+        tips.slice(0, 4).forEach((t) => {
+          const item = document.createElement("div");
+          item.className = "harmony-tip";
+          item.textContent = t;
+          tipList.appendChild(item);
+        });
+        tipSec.appendChild(tipList);
+        root.appendChild(tipSec);
+      }
+    },
+
+    renderPowerPanel() {
+      if (!this.els.powerPanel || !this.els.powerContent) return;
+      if (!GameState.powerOpen) {
+        this.els.powerPanel.classList.add("hidden");
+        return;
+      }
+      this.els.powerPanel.classList.remove("hidden");
+      const root = this.els.powerContent;
+      root.innerHTML = "";
+
+      const p = GameState.powerBreakdown;
+      if (!p) return;
+
+      const overCap = p.totalDraw > p.totalCap;
+      const hasFault = overCap || p.overloadCount > 0 || p.brownoutCount > 0;
+      const barPct = p.totalCap > 0 ? Math.min(100, Math.round((p.totalDraw / p.totalCap) * 100)) : p.totalDraw > 0 ? 100 : 0;
+      const tone = hasFault ? "danger" : p.loadPct > 85 ? "warn" : "elite";
+      const fillClass = hasFault ? "danger" : p.loadPct > 82 ? "amber" : "teal";
+      const statusTag = p.overloadCount > 0
+        ? "OVERLOADED"
+        : p.brownoutCount > 0 || overCap
+        ? "OVER CAPACITY"
+        : p.loadPct > 85
+        ? "TIGHT LOAD"
+        : p.totalCap === 0
+        ? "NO SOURCE"
+        : "HEALTHY";
+
+      // 1. Summary Banner
+      const banner = document.createElement("div");
+      banner.className = `rating-banner ${tone}`;
+      banner.innerHTML = `
+        <div class="rating-banner-top">
+          <span class="harmony-score-big">${p.totalDraw.toFixed(1)} / ${p.totalCap.toFixed(1)} kW</span>
+          <span class="harmony-label-tag">${statusTag}</span>
+        </div>
+        <div class="harmony-meter-wrap" title="Keep load ≤ 85% with 0 overloads for +6 Harmony">
+          <div class="progress-track">
+            <div class="progress-fill ${fillClass}" style="width:${barPct}%"></div>
+          </div>
+          <span class="harmony-threshold-tick" style="left:85%" aria-hidden="true"></span>
+          <span class="harmony-threshold-label" style="left:85%">85% Buffer</span>
+        </div>
+        <div class="contract-status-txt">
+          ${p.totalCap > 0 ? `${p.loadPct}% load · ${p.headroom >= 0 ? `${p.headroom.toFixed(1)} kW headroom` : `${Math.abs(p.headroom).toFixed(1)} kW deficit`}` : "Wire the Wall Socket or a PDU/UPS to supply power."}
+        </div>
+        <div class="contract-status-txt">
+          Est. electricity: <strong>-${formatMoney(p.monthlyElectricity)}/mo</strong> (${formatMoney(p.ratePerKwMonth)}/kW·mo)
+        </div>
+      `;
+      root.appendChild(banner);
+
+      // 2. Why Power Load Matters + Quick Overlay Button
+      const impactSec = document.createElement("div");
+      impactSec.className = "inspector-section";
+      const harmonyTone = p.harmonyImpact > 0 ? "active" : p.harmonyImpact < 0 ? "warn" : "";
+      const harmonyText = p.harmonyImpact > 0 ? `+${p.harmonyImpact}` : p.harmonyImpact < 0 ? `−${Math.abs(p.harmonyImpact)}` : "0";
+      impactSec.innerHTML = `
+        <span class="section-label">HOW POWER IMPACTS YOUR SANCTUARY</span>
+        <div class="harmony-benefit-row ${harmonyTone}">
+          <span>Harmony Impact</span>
+          <span class="harmony-benefit-val">${harmonyText} Harmony</span>
+        </div>
+        <div class="contract-status-txt">
+          ≤ 85% load &amp; 0 overloads = <strong>+6</strong> Harmony. Overloads cause <strong>2.2×</strong> wear, <strong>−12</strong> Harmony (−4 extra per circuit), and fail <em>0 Overloads</em> contracts.
+        </div>
+        <div class="power-cat-grid">
+          <div class="kv-box">
+            <span class="kv-label">SERVERS</span>
+            <span class="kv-val">${p.serverDraw.toFixed(2)} kW</span>
+          </div>
+          <div class="kv-box">
+            <span class="kv-label">COOLING</span>
+            <span class="kv-val">${p.coolingDraw.toFixed(2)} kW</span>
+          </div>
+          <div class="kv-box">
+            <span class="kv-label">OTHER GEAR</span>
+            <span class="kv-val">${p.otherDraw.toFixed(2)} kW</span>
+          </div>
+          <div class="kv-box">
+            <span class="kv-label">PLANT SAVINGS</span>
+            <span class="kv-val positive">−${p.comboSavingsKw.toFixed(2)} kW</span>
+          </div>
+        </div>
+      `;
+      const btnOverlay = document.createElement("button");
+      btnOverlay.type = "button";
+      btnOverlay.className = `action-btn ${GameState.showPowerOverlay ? "primary" : ""}`;
+      btnOverlay.innerHTML = `<span>${GameState.showPowerOverlay ? "Hide Power Grid Overlay" : "Show Power Grid Overlay"}</span><kbd>P</kbd>`;
+      btnOverlay.addEventListener("click", () => {
+        if (V.InputController) V.InputController.togglePowerOverlay();
+        this.renderPowerPanel();
+      });
+      impactSec.appendChild(btnOverlay);
+      root.appendChild(impactSec);
+
+      // 3. Consumers (What Draws Power)
+      const consSec = document.createElement("div");
+      consSec.className = "inspector-section";
+      consSec.innerHTML = `<span class="section-label">WHAT DRAWS POWER (${p.consumers.length})</span>`;
+      if (p.consumers.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "contract-status-txt";
+        empty.textContent = "No power-drawing equipment placed yet.";
+        consSec.appendChild(empty);
+      } else {
+        const list = document.createElement("div");
+        list.className = "harmony-factor-list";
+        p.consumers.forEach((c) => {
+          const tags = [];
+          tags.push(`Base ${c.baseDraw.toFixed(1)} kW`);
+          if (c.lvlPct > 0) tags.push(`Lv.${c.level} +${c.lvlPct}%`);
+          if (c.cpuUtil !== null && c.powered) tags.push(`CPU ${c.cpuUtil}% (×${c.loadFactor.toFixed(2)})`);
+          if (c.comboPct !== 0) tags.push(`${c.comboName} ${c.comboPct > 0 ? `+${c.comboPct}` : c.comboPct}%`);
+          if (c.brownoutPct !== null) tags.push(`Brownout ${c.brownoutPct}%`);
+          if (!c.powered) {
+            tags.push(c.powerIssue === "no_source" ? "No power source on circuit" : "Unwired — 0 kW");
+          } else if (c.powerIssue === "overload") {
+            tags.push(`Circuit #${c.circuitId} OVERLOAD`);
+          } else if (c.circuitId) {
+            tags.push(`Circuit #${c.circuitId}`);
+          }
+
+          const row = document.createElement("div");
+          const cls = !c.powered ? "neutral" : c.powerIssue === "overload" || c.powerIssue === "brownout" ? "neg" : "pos";
+          row.className = `harmony-factor-row ${cls}`;
+          row.innerHTML = `
+            <div class="harmony-factor-top">
+              <span class="harmony-factor-name">${c.name}</span>
+              <span class="harmony-factor-val ${!c.powered ? "neutral" : c.powerIssue ? "neg" : "teal"}">${c.powered ? `${c.drawKw.toFixed(2)} kW` : "OFF"}</span>
+            </div>
+            <div class="harmony-factor-detail">${tags.join(" · ")}</div>
+          `;
+          list.appendChild(row);
+        });
+        consSec.appendChild(list);
+      }
+      root.appendChild(consSec);
+
+      // 4. Capacity Sources (What Supplies Power)
+      const prodSec = document.createElement("div");
+      prodSec.className = "inspector-section";
+      prodSec.innerHTML = `<span class="section-label">POWER CAPACITY SOURCES (${p.producers.length})</span>`;
+      if (p.producers.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "contract-status-txt";
+        empty.textContent = "No power sources found.";
+        prodSec.appendChild(empty);
+      } else {
+        const list = document.createElement("div");
+        list.className = "harmony-factor-list";
+        p.producers.forEach((s) => {
+          const detailParts = [`Base +${s.baseCap.toFixed(1)} kW`];
+          if (s.lvlPct > 0) detailParts.push(`Lv.${s.level} +${s.lvlPct}%`);
+          detailParts.push(s.powered ? `Wired (Circuit #${s.circuitId})` : "Unwired — connect wire to activate!");
+          const row = document.createElement("div");
+          row.className = `harmony-factor-row ${s.powered ? "pos" : "neg"}`;
+          row.innerHTML = `
+            <div class="harmony-factor-top">
+              <span class="harmony-factor-name">${s.name}</span>
+              <span class="harmony-factor-val ${s.powered ? "pos" : "neg"}">${s.powered ? `+${s.capKw.toFixed(1)} kW` : `0 / ${s.potentialCapKw.toFixed(1)}`}</span>
+            </div>
+            <div class="harmony-factor-detail">${detailParts.join(" · ")}</div>
+          `;
+          list.appendChild(row);
+        });
+        prodSec.appendChild(list);
+      }
+      root.appendChild(prodSec);
+
+      // 5. Wire Circuits
+      const circSec = document.createElement("div");
+      circSec.className = "inspector-section";
+      circSec.innerHTML = `<span class="section-label">WIRE CIRCUITS (${p.circuits.length})</span>`;
+      if (p.circuits.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "contract-status-txt";
+        empty.textContent = "No wires laid yet. Select Wire (W) to connect the Wall Socket to your gear.";
+        circSec.appendChild(empty);
+      } else {
+        const list = document.createElement("div");
+        list.className = "harmony-factor-list";
+        p.circuits.forEach((c) => {
+          const statusLabel = c.status === "ok" ? "OK" : c.status === "no_source" ? "NO SOURCE" : c.status.toUpperCase();
+          const wireKind = c.hasCopper ? "Copper (6 kW max)" : "Heavy-Watt (18 kW max)";
+          const cCol = c.status === "overload" ? PALETTE.danger : c.status === "no_source" ? "#707982" : getCircuitColor(c.id);
+          const row = document.createElement("div");
+          row.className = `harmony-factor-row ${c.status === "ok" ? "pos" : "neg"}`;
+          row.style.borderLeftColor = cCol;
+          row.innerHTML = `
+            <div class="harmony-factor-top">
+              <span class="harmony-factor-name">
+                <i class="circuit-dot" style="background:${cCol}"></i>
+                Circuit #${c.id}
+                <span class="harmony-cap-tag">${statusLabel}</span>
+              </span>
+              <span class="harmony-factor-val ${c.status === "ok" ? "pos" : "neg"}">${c.load.toFixed(1)} / ${c.wireLimit.toFixed(0)} kW</span>
+            </div>
+            <div class="harmony-factor-detail">${wireKind} · Source cap ${c.capacity.toFixed(1)} kW · ${c.consumerCount} load${c.consumerCount === 1 ? "" : "s"}, ${c.producerCount} source${c.producerCount === 1 ? "" : "s"}</div>
+          `;
+          list.appendChild(row);
+        });
+        circSec.appendChild(list);
+      }
+      root.appendChild(circSec);
+
+      // 6. Actionable Tips & Formula Note
+      const tips = [];
+      if (p.unpoweredProducers > 0) {
+        tips.push(`${p.unpoweredProducers} power source${p.unpoweredProducers > 1 ? "s are" : " is"} unwired. Connect a wire tile to unlock its kW capacity.`);
+      }
+      if (p.overloadCount > 0) {
+        tips.push(`${p.overloadCount} circuit${p.overloadCount > 1 ? "s exceed" : " exceeds"} wire limits. Any single Copper tile caps the entire circuit at 6 kW—upgrade all tiles on it to Heavy-Watt (18 kW) or split it.`);
+      }
+      if (p.brownoutCount > 0 || overCap) {
+        tips.push("Load exceeds generator capacity. Add or upgrade a Distribution Cabinet / UPS Bank to restore full speed.");
+      }
+      if (p.unpoweredConsumers > 0) {
+        tips.push(`${p.unpoweredConsumers} device${p.unpoweredConsumers > 1 ? "s are" : " is"} offline (0 kW draw). Wire them to a circuit with a power source.`);
+      }
+      if (p.totalCap > 0 && !overCap && p.overloadCount === 0 && p.loadPct > 85) {
+        tips.push("Load is above 85% of capacity. Adding capacity restores the +6 Harmony buffer.");
+      }
+      if (p.serverDraw > 0 && p.comboSavingsKw === 0) {
+        tips.push("Some rack-top plant combos reduce server power draw (up to −15%) and electricity costs.");
+      }
+
+      const tipSec = document.createElement("div");
+      tipSec.className = "inspector-section";
+      tipSec.innerHTML = `<span class="section-label">WHAT CHANGES POWER LOAD</span>`;
+      const tipList = document.createElement("div");
+      tipList.className = "harmony-tip-list";
+      if (tips.length > 0) {
+        tips.slice(0, 3).forEach((t) => {
+          const item = document.createElement("div");
+          item.className = "harmony-tip";
+          item.textContent = t;
+          tipList.appendChild(item);
+        });
+      }
+      const rules = document.createElement("div");
+      rules.className = "contract-status-txt";
+      rules.innerHTML =
+        "<strong>Formula:</strong> Servers fluctuate with CPU (0.72×–1.17×). Upgrades raise draw by <strong>+22%/lvl</strong> and source capacity by <strong>+28%/lvl</strong>. Rack-top combos can lower draw.";
+      tipSec.append(tipList, rules);
+      root.appendChild(tipSec);
     },
 
     renderSetupModal() {

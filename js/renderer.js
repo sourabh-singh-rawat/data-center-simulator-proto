@@ -8,6 +8,7 @@
     PALETTE,
     EQUIPMENT_CATALOG,
     WIRE_TYPES,
+    getCircuitColor,
     IsoMath,
     el,
     SpriteRenderer,
@@ -552,19 +553,20 @@
           let animClass = "";
 
           if (overlayOn && circuit) {
+            const cColor = getCircuitColor(circuit.id);
             if (circuit.status === "overload") {
               stroke = PALETTE.danger;
-              coreStroke = PALETTE.amberLight;
+              coreStroke = "#F0B6AA";
               animClass = "anim-led-fast";
             } else if (circuit.status === "no_source") {
-              stroke = "#5D666E";
-              coreStroke = "#8D969E";
+              stroke = "#646E77";
+              coreStroke = "#949EA6";
             } else if (circuit.status === "brownout") {
               stroke = PALETTE.amber;
-              coreStroke = PALETTE.cream;
+              coreStroke = cColor;
             } else {
-              stroke = isHeavy ? PALETTE.amber : PALETTE.tealLight;
-              coreStroke = PALETTE.sageLight;
+              stroke = cColor;
+              coreStroke = isHeavy ? PALETTE.cream : cColor;
             }
           }
 
@@ -655,15 +657,22 @@
           if (!def || !(def.powerCapacity > 0)) continue;
           const c = IsoMath.tileCenter(ent.gx, ent.gy);
           const isWired = !!GameState.wireGrid[ent.gx][ent.gy];
+          const srcCid = GameState.circuitGrid[ent.gx]?.[ent.gy] ?? -1;
+          const srcCircuit = srcCid >= 0 ? GameState.circuits[srcCid] : null;
+          const srcColor = srcCircuit
+            ? srcCircuit.status === "overload"
+              ? PALETTE.danger
+              : getCircuitColor(srcCircuit.id)
+            : PALETTE.amberLight;
           const g = el("g", { "pointer-events": "none" });
           g.appendChild(
             el("circle", {
               cx: c.x.toFixed(1),
               cy: c.y.toFixed(1),
               r: 10.5,
-              fill: "rgba(217, 166, 91, 0.22)",
-              stroke: isWired ? PALETTE.sageLight : PALETTE.amberLight,
-              "stroke-width": 1.6,
+              fill: isWired ? "rgba(20, 26, 31, 0.45)" : "rgba(217, 166, 91, 0.22)",
+              stroke: isWired ? srcColor : PALETTE.amberLight,
+              "stroke-width": 1.9,
               "stroke-dasharray": isWired ? "none" : "3 2",
               class: isWired ? "" : "anim-led-fast",
             })
@@ -672,14 +681,15 @@
             x: c.x.toFixed(1),
             y: (c.y + 21).toFixed(1),
             "text-anchor": "middle",
-            fill: PALETTE.amberLight,
+            fill: isWired ? srcColor : PALETTE.amberLight,
             stroke: "#13181C",
-            "stroke-width": 2.4,
+            "stroke-width": 2.6,
             "paint-order": "stroke",
             "font-size": "10",
             "font-weight": "700",
           });
-          badge.textContent = ent.typeId === "wall_socket" ? "⚡ SOCKET" : "⚡ PWR";
+          const baseLbl = ent.typeId === "wall_socket" ? "SOCKET" : "PWR";
+          badge.textContent = srcCircuit ? `#${srcCircuit.id} ⚡ ${baseLbl}` : `⚡ ${baseLbl}`;
           g.appendChild(badge);
           cables.appendChild(g);
         }
